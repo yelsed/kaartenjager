@@ -33,6 +33,17 @@
 			/>
 		</label>
 		<label>
+			CPU Mark vanaf
+			<input
+				type="number"
+				name="cpuVanaf"
+				min="0"
+				step="1"
+				inputmode="numeric"
+				value={filters.minimumCpuMark ?? ''}
+			/>
+		</label>
+		<label>
 			Geheugen
 			<select name="geheugenVanaf" value={filters.minimumMemoryGb === null ? '' : String(filters.minimumMemoryGb)}>
 				<option value="">alles</option>

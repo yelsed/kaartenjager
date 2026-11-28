@@ -1,5 +1,10 @@
 # Wat er veranderde
 
+## 2.2.5, 28 november 2026: filteren op CPU Mark
+
+- Het filter in de inbox heeft een veld "CPU Mark vanaf". Een computer zonder bekende CPU Mark
+  valt dan weg.
+
 ## 2.2.4, 28 november 2026: beschrijvingen die afvallen blijven bewaard
 
 - Een Vinted-computer die na het lezen van zijn beschrijving afviel (te weinig geheugen, geen
