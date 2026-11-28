@@ -293,6 +293,9 @@ pub fn run_round(
 
     // Een computer van Vinted werd voorlopig beoordeeld zonder beschrijving; nu die er is,
     // beslissen geheugen en processor. Geen 16 GB in de beschrijving: dan valt hij af.
+    // Zijn beschrijving wordt wel bewaard, anders haalt elke ronde hem opnieuw op en gaan de
+    // detailopvragingen op aan dezelfde afgevallen advertenties.
+    let mut rejected_after_description: Vec<crate::listing::Listing> = Vec::new();
     let mut findings: Vec<Finding> = findings
         .into_iter()
         .filter_map(|finding| {
@@ -306,6 +309,7 @@ pub fn run_round(
             let rejudged = sieve.check(&finding.listing).ok().and_then(|()| table.judge(&finding.listing));
             if rejudged.is_none() {
                 judged_to_nothing.push((finding.listing.key(), finding.listing.price_euros));
+                rejected_after_description.push(finding.listing);
             }
             rejudged
         })
@@ -343,7 +347,7 @@ pub fn run_round(
     // Eén transactie per ronde, niet één per advertentie: anders staat de database duizend
     // keer kort op slot in plaats van één keer.
     database.begin()?;
-    let written = write_round(database, &findings, &found_by, &judged_to_nothing, now);
+    let written = write_round(database, &findings, &rejected_after_description, &found_by, &judged_to_nothing, now);
     match written {
         Ok(no_longer_finds) => {
             database.commit()?;
@@ -418,13 +422,22 @@ fn apply_pickup_words(finding: &mut Finding, settings: &Settings) {
     }
 }
 
-fn write_round(
+pub(crate) fn write_round(
     database: &Database,
     findings: &[Finding],
+    rejected_after_description: &[crate::listing::Listing],
     found_by: &BTreeMap<String, BTreeSet<String>>,
     judged_to_nothing: &[(String, f64)],
     now: i64,
 ) -> Result<usize, String> {
+    for listing in rejected_after_description {
+        let terms: Vec<String> = found_by
+            .get(&listing.key())
+            .map(|set| set.iter().cloned().collect())
+            .unwrap_or_default();
+        database.record_listing(listing, &terms, now)?;
+    }
+
     for finding in findings {
         let key = finding.listing.key();
         let terms: Vec<String> = found_by
