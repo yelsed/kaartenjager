@@ -344,7 +344,7 @@ dependencies = [
 
 [[package]]
 name = "kaartenjager"
-version = "2.2.3"
+version = "2.2.4"
 dependencies = [
  "libc",
  "rusqlite",

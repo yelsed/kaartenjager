@@ -1,5 +1,13 @@
 # Wat er veranderde
 
+## 2.2.4, 28 november 2026: beschrijvingen die afvallen blijven bewaard
+
+- Een Vinted-computer die na het lezen van zijn beschrijving afviel (te weinig geheugen, geen
+  bekende processor) verloor die beschrijving weer. Elke ronde haalde hem daarom opnieuw op, en
+  de twaalf opvragingen per ronde gingen op aan dezelfde afgevallen advertenties. Honderden
+  laptops en MacBooks bleven zo zonder beschrijving en dus zonder CPU Mark. De beschrijving
+  wordt nu bewaard, zodat de opvragingen naar advertenties gaan die nog wachten.
+
 ## 2.2.3, 28 november 2026: alle Pro- en Max-chips in de tabel
 
 - De configuratie weigerde `Apple M1 Pro` naast `Apple M2 Pro`, omdat ze allebei op "Pro"

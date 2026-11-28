@@ -249,6 +249,7 @@ pub fn run() -> bool {
         ("een mini-pc met een onbekende processor is uitzoeken", check_computer_unknown_processor),
         ("de voorbeeldconfiguratie vangt geen handleiding als beeldbuis", check_example_crt_excludes),
         ("een mini-pc van Vinted wacht op zijn beschrijving", check_computer_waits_for_description),
+        ("een afgevallen computer bewaart zijn beschrijving", check_rejected_keeps_description),
         ("een topvondst-mini-pc meldt luid met zijn score", check_computer_push_message),
         ("check zegt per product hoe het meldt", check_notify_summary),
         ("een ronde schrijft hoe lang hij duurde", check_round_duration_recorded),
@@ -3178,6 +3179,23 @@ fn computer_listing(id: &str, source: &str, title: &str, description: &str, pric
         asking_price_euros: price,
         ..Listing::default()
     }
+}
+
+fn check_rejected_keeps_description(_settings: &Settings) -> Result<(), String> {
+    let (database, _directory) = scratch_database("afgevallen-beschrijving")?;
+    let listing = computer_listing("95", "vinted", "Lenovo ThinkCentre M720q", "8 GB werkgeheugen", 120.0);
+    let key = listing.key();
+    let found_by = std::collections::BTreeMap::from([(key.clone(), std::collections::BTreeSet::from(["m720q".to_string()]))]);
+    crate::hunt::write_round(&database, &[], &[listing], &found_by, &[(key.clone(), 120.0)], 1_000)?;
+    // Zonder bewaarde beschrijving haalt elke ronde hem opnieuw op, en gaan de twaalf
+    // opvragingen per ronde op aan advertenties die toch afvallen.
+    if database.stored_description(&key).as_deref() != Some("8 GB werkgeheugen") {
+        return Err("de beschrijving van een afgevallen computer hoort bewaard te worden".into());
+    }
+    if database.has_finding(&key) {
+        return Err("een afgevallen computer hoort geen vondst te worden".into());
+    }
+    Ok(())
 }
 
 fn check_apple_chip_names(_settings: &Settings) -> Result<(), String> {
