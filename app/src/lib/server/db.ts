@@ -491,6 +491,7 @@ export type InboxFilters = {
 	minimumPrice: number | null;
 	maximumPrice: number | null;
 	minimumScorePerEuro: number | null;
+	minimumCpuMark: number | null;
 	minimumMemoryGb: number | null;
 	/** top toont ook ultra: een ultra topvondst is een topvondst. */
 	level: 'ultra' | 'top' | null;
@@ -500,6 +501,7 @@ export const NO_FILTERS: InboxFilters = {
 	minimumPrice: null,
 	maximumPrice: null,
 	minimumScorePerEuro: null,
+	minimumCpuMark: null,
 	minimumMemoryGb: null,
 	level: null
 };
@@ -520,6 +522,10 @@ function filterConditions(filters: InboxFilters): { where: string; parameters: n
 	if (filters.minimumScorePerEuro !== null) {
 		conditions.push('f.score_per_euro >= ?');
 		parameters.push(filters.minimumScorePerEuro);
+	}
+	if (filters.minimumCpuMark !== null) {
+		conditions.push('f.cpu_mark >= ?');
+		parameters.push(filters.minimumCpuMark);
 	}
 	if (filters.minimumMemoryGb !== null) {
 		conditions.push('f.memory_gb >= ?');

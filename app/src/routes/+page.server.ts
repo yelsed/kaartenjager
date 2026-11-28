@@ -17,6 +17,7 @@ function filtersFrom(parameters: URLSearchParams): InboxFilters {
 		minimumPrice: positiveNumber(parameters.get('prijsVanaf')),
 		maximumPrice: positiveNumber(parameters.get('prijsTot')),
 		minimumScorePerEuro: positiveNumber(parameters.get('scoreVanaf')),
+		minimumCpuMark: positiveNumber(parameters.get('cpuVanaf')),
 		// Alleen wat de keuzelijst kent, anders filtert hij op iets dat de lijst niet toont.
 		minimumMemoryGb: memory === '16' || memory === '32' || memory === '64' ? Number(memory) : null,
 		level: level === 'ultra' || level === 'top' ? level : null
