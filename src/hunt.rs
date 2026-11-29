@@ -340,7 +340,9 @@ pub fn run_round(
 
     let recheck = recheck_followed_listings(settings, database, &mut client, now, &seen_this_round)?;
     problems.extend(recheck.problems);
-    if recheck.checked > 0 || recheck.ran {
+    // Alleen een volle hercontrole zet de klok gelijk. Telden de vijf verse vondsten van een
+    // tussenronde ook mee, dan kwam de volle beurt nooit meer zolang er verse vondsten waren.
+    if recheck.ran {
         database.set_state("last_recheck_at", &now.to_string())?;
     }
 
