@@ -1,5 +1,12 @@
 # Wat er veranderde
 
+## 2.2.6, 30 november 2026: de volle hercontrole komt weer aan de beurt
+
+- Tussen de volle hercontroles door worden alleen de verse vondsten nagekeken. Die tussenronde
+  zette ook de klok van de volle hercontrole gelijk, dus zolang er verse vondsten waren kwam
+  die nooit. Oudere vondsten werden daardoor dagen niet nagekeken: verkochte advertenties
+  bleven in de inbox staan en kaarten zonder beschrijving kregen geen CPU Mark.
+
 ## 2.2.5, 28 november 2026: filteren op CPU Mark
 
 - Het filter in de inbox heeft een veld "CPU Mark vanaf". Een computer zonder bekende CPU Mark
