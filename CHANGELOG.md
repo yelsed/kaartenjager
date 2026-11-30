@@ -1,5 +1,16 @@
 # Wat er veranderde
 
+## 2.3.0, 30 november 2026: beeldbuizen op bieden komen door
+
+- Op Marktplaats staat bijna elke beeldbuistelevisie op "Bieden" of "Bieden vanaf". Die
+  advertenties vielen tot nu toe weg, omdat alleen een vaste prijs telde. Een onderdeelregel
+  met `accept_bids = true` maakt er nu een goede deal van, nooit een topvondst. Discord en de
+  app tonen "Bieden" of "Bieden vanaf €X" in plaats van €0.
+- Videokaarten, computers en onderdelen zonder `accept_bids` laten bod-advertenties liggen,
+  zoals voorheen.
+- De database krijgt de kolom `listing.bidding` (schema 9). Een hercontrole leest de prijs van
+  een bod-advertentie niet meer als vaste prijs.
+
 ## 2.2.7, 30 november 2026: een Intel Core m5 is geen Apple M5
 
 - Een MacBook 12" uit 2016 met een Intel Core m5 werd herkend als Apple M5 en kreeg daardoor
