@@ -11,7 +11,7 @@ import { env } from '$env/dynamic/private';
 import { PRODUCT_COLORS, productColor } from '$lib/format';
 
 /** Het schema waar deze app op gebouwd is. Zie PRAGMA user_version in het programma. */
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 /** Onder deze fractie van de archiefprijs komt een advertentie terug in de inbox. */
 const RETURN_FROM_ARCHIVE_AT = 0.9;
@@ -83,6 +83,8 @@ export type Finding = {
 	state: State;
 	priceEuros: number;
 	askingEuros: number;
+	/** Een bod-advertentie: dan is priceEuros het minimumbod, 0 als er geen genoemd is. */
+	bidding: boolean;
 	priceWhenArchived: number | null;
 	isNew: boolean;
 	/** Waar de prijs vandaan komt en waar hij nu staat, als er iets veranderd is. */
@@ -300,7 +302,7 @@ const FINDING_COLUMNS = `
 	f.reasons, f.warnings, f.queue_note, f.became_a_find_at, f.judged_at, f.still_a_find,
 	l.title, l.url, l.source, l.delivery, l.location, l.seller, l.condition, l.photo_count,
 	l.description, l.gone_since, l.gone_reason, l.posted_at, l.first_seen, l.last_seen,
-	l.last_checked,
+	l.last_checked, l.bidding,
 	d.state, d.price_when_archived,
 	(SELECT price_cents FROM sighting p WHERE p.key = f.key ORDER BY p.seen_at DESC LIMIT 1)
 		AS price_cents,
@@ -371,6 +373,7 @@ function toFinding(row: Row, visitedAt: number): Finding {
 		state: String(row.state ?? 'inbox') as State,
 		priceEuros: Number(row.price_cents ?? 0) / 100,
 		askingEuros: Number(row.asking_cents ?? 0) / 100,
+		bidding: Number(row.bidding) === 1,
 		priceWhenArchived:
 			row.price_when_archived === null ? null : Number(row.price_when_archived) / 100,
 		isNew: becameAFindAt > freshUntil,

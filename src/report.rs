@@ -19,11 +19,12 @@ pub fn render_push(candidate: &PushCandidate, settings: &Settings, mention: Opti
         (Level::Top, None) => "topvondst\n".to_string(),
         (Level::Deal, _) => "goede deal\n".to_string(),
     };
-    out.push_str(&format!(
-        "{}: {}\n",
-        candidate.matched_as,
-        money::euros_precise(candidate.price_euros)
-    ));
+    let price = match (candidate.bidding, candidate.price_euros > 0.0) {
+        (true, false) => "Bieden".to_string(),
+        (true, true) => format!("Bieden vanaf {}", money::euros(candidate.price_euros)),
+        (false, _) => money::euros_precise(candidate.price_euros),
+    };
+    out.push_str(&format!("{}: {price}\n", candidate.matched_as));
 
     let reason = if let Some(score) = candidate.score_per_euro {
         Some(format!("{score:.0} CPU Mark per euro"))

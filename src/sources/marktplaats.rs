@@ -6,8 +6,11 @@ use crate::http::{Failure, HttpClient};
 use crate::listing::{Delivery, Listing};
 use serde_json::Value;
 
-/// Only these carry a real asking price. Bidding and "op aanvraag" listings have none.
+/// Only these carry a real asking price. "Op aanvraag" listings have none.
 const USABLE_PRICE_TYPES: [&str; 2] = ["FIXED", "SEE_DESCRIPTION"];
+/// "Bieden" (priceCents 0) en "Bieden vanaf" (priceCents is het minimumbod). Die komen door
+/// als `bidding`, en alleen een onderdeelregel met `accept_bids` maakt er een vondst van.
+const BIDDING_PRICE_TYPES: [&str; 2] = ["FAST_BID", "MIN_BID"];
 
 pub struct Marktplaats<'client> {
     client: &'client mut HttpClient,
@@ -64,13 +67,14 @@ fn parse_listing(item: &Value) -> Option<Listing> {
         .get("priceType")
         .and_then(Value::as_str)
         .unwrap_or("FIXED");
-    if !USABLE_PRICE_TYPES.contains(&price_type) {
+    let bidding = BIDDING_PRICE_TYPES.contains(&price_type);
+    if !bidding && !USABLE_PRICE_TYPES.contains(&price_type) {
         return None;
     }
 
-    let cents = price_info.get("priceCents").and_then(Value::as_i64)?;
-    // A sentinel of 0 means "bieden"; anything past a hundred grand is a data error.
-    if cents <= 0 || cents > 10_000_000 {
+    let cents = price_info.get("priceCents").and_then(Value::as_i64).unwrap_or(0);
+    // Only a bidding listing may say 0; anything past a hundred grand is a data error.
+    if cents < 0 || (cents == 0 && !bidding) || cents > 10_000_000 {
         return None;
     }
     let price = cents as f64 / 100.0;
@@ -177,6 +181,7 @@ fn parse_listing(item: &Value) -> Option<Listing> {
             .and_then(Value::as_bool)
             .unwrap_or(false),
         memory_gb,
+        bidding,
     })
 }
 

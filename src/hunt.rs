@@ -536,7 +536,10 @@ fn recheck_followed_listings(
                 description,
             }) => {
                 database.note_still_there(&key, now)?;
-                if let Some(price) = price_euros {
+                // Bij een bod-advertentie is de prijs op de pagina geen vraagprijs, en een
+                // nieuwe beoordeling zou hem als vaste prijs lezen. Hier telt alleen dat hij
+                // er nog is; prijs en biedstatus komen uit de zoekresultaten.
+                if let Some(price) = price_euros.filter(|_| !stored.bidding) {
                     rejudge_at_new_price(
                         database, &table, settings, &stored, price, description, now,
                     )?;
@@ -728,6 +731,10 @@ pub(crate) fn deliver(
 /// melding van de dag. Ze staan gewoon in de app, met de waarschuwing erbij en de
 /// Hermes-knop eronder.
 fn below_the_floor(settings: &Settings, candidate: &PushCandidate) -> bool {
+    // "Bieden" zonder minimum heeft geen prijs, dus ook geen lokprijs.
+    if candidate.bidding && candidate.price_euros <= 0.0 {
+        return false;
+    }
     let floor = if candidate.is_part {
         settings.part_rule(&candidate.matched_as).map(|part| part.suspicious_below)
     } else {

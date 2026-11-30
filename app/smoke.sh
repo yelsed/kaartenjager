@@ -312,6 +312,25 @@ curl -sS -o "$WORK/antwoord.html" "http://localhost:$PORT/?product=mini-pcs&trap
 zegt "Mini-pc, Ryzen 5 PRO 4650GE"
 grep -q "Mini-pc, i5-10500T" "$WORK/antwoord.html" && fout "het trapfilter liet een goede deal door"
 
+say "==> Bieden"
+sqlite3 "$DB" <<'SQL'
+INSERT OR IGNORE INTO product (id, name, position, enabled) VALUES ('beeldbuistelevisies', 'Beeldbuistelevisies', 10, 1);
+INSERT INTO listing (key, source, listing_id, title, url, first_seen, last_seen, bidding) VALUES
+  ('marktplaats:94', 'marktplaats', '94', 'Sony Trinitron', 'https://example.invalid/94', 1000, 1000, 1),
+  ('marktplaats:95', 'marktplaats', '95', 'Philips crt', 'https://example.invalid/95', 1000, 1000, 1);
+INSERT INTO sighting (key, seen_at, price_cents, asking_cents) VALUES
+  ('marktplaats:94', 1000, 0, 0), ('marktplaats:95', 1000, 8000, 8000);
+INSERT INTO finding (key, matched_as, kind, confidence, reasons, warnings, became_a_find_at,
+                     judged_at, product, level) VALUES
+  ('marktplaats:94', 'Beeldbuistelevisie', 'part', 'clear', '[]', '[]', 1000, 1000, 'beeldbuistelevisies', 'deal'),
+  ('marktplaats:95', 'Beeldbuistelevisie', 'part', 'clear', '[]', '[]', 1000, 1000, 'beeldbuistelevisies', 'deal');
+SQL
+curl -sS -o "$WORK/antwoord.html" "http://localhost:$PORT/?product=beeldbuistelevisies"
+# Intl zet een harde spatie tussen het euroteken en het bedrag.
+grep -q "Bieden vanaf €[^0-9]\{1,2\}80" "$WORK/antwoord.html" || fout "een bod vanaf 80 euro staat er niet als Bieden vanaf € 80"
+grep -q '>Bieden<' "$WORK/antwoord.html" || fout "een bod zonder minimum staat er niet als Bieden"
+grep -q "€[^0-9]\{1,2\}0,00" "$WORK/antwoord.html" && fout "een bod staat er als €0,00"
+
 # --------------------------------------------------------------------- slot
 
 if [ "$FAILURES" -eq 0 ]; then

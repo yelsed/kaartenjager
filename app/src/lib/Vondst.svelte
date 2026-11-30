@@ -3,6 +3,7 @@
 	import type { Finding } from '$lib/server/db';
 	import {
 		money,
+		askingPrice,
 		roundMoney,
 		percent,
 		wholeNumber,
@@ -61,7 +62,7 @@
 			{#if vondst.productName}
 				<ProductLabel name={vondst.productName} color={vondst.productColor} filled />
 			{/if}
-			<span class="prijs">{money(vondst.priceEuros)}</span>
+			<span class="prijs">{askingPrice(vondst.priceEuros, vondst.bidding)}</span>
 		</div>
 		<!-- De link dekt met zijn ::after de hele kaart, zodat een tik op de kaart de advertentie
 		     opent; de knoppen liggen erboven en blijven gewoon knoppen. -->

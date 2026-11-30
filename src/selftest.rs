@@ -266,6 +266,11 @@ pub fn run() -> bool {
         ("de verkoper komt van de artikelpagina", check_vinted_page_names_the_seller),
         ("een verkochte Vinted-pagina telt niet als aanwezig", check_sold_vinted_page),
         ("hercontrole leest een echte Marktplaats-pagina", check_recheck_marktplaats_page),
+        ("Marktplaats-bieden komt door als bod", check_marktplaats_bidding),
+        ("de zeef laat een bod zonder prijs door", check_sieve_lets_bids_through),
+        ("een bod wordt alleen een vondst met accept_bids", check_bidding_needs_accept_bids),
+        ("een bod blijft een bod in de database", check_bidding_survives_storage),
+        ("een bod meldt als bieden en maar één keer", check_bidding_push),
     ];
 
     let mut failures = 0;
@@ -781,6 +786,7 @@ fn check_part_pickup_distance(settings: &Settings) -> Result<(), String> {
         suspicious_below: 1.0,
         note: String::new(),
         show_without_distance: false,
+        accept_bids: false,
         product: Some("beeldbuistelevisie".to_string()),
     }];
     let table = PriceTable::new(&aangepast);
@@ -895,7 +901,7 @@ fn check_marktplaats_parsing(_settings: &Settings) -> Result<(), String> {
     }
 
     for listing in &listings {
-        if listing.price_euros <= 0.0 {
+        if listing.price_euros <= 0.0 && !listing.bidding {
             return Err(format!("\"{}\" kwam door met prijs 0", listing.title));
         }
         if !listing.url.starts_with("https://www.marktplaats.nl/") {
@@ -3110,6 +3116,7 @@ fn check_discord_message_length(_settings: &Settings) -> Result<(), String> {
         warnings: vec!["afstand onbekend".to_string()],
         score_per_euro: None,
         is_computer: false,
+        bidding: false,
     };
     let body = crate::discord::payload(&candidate, &settings);
     let length = body["content"].as_str().unwrap_or("").chars().count();
@@ -3650,5 +3657,163 @@ fn check_upgrade_product_color(_settings: &Settings) -> Result<(), String> {
     connection
         .query_row("SELECT COUNT(color) FROM product", [], |row| row.get::<_, i64>(0))
         .map_err(|error| format!("product.color ontbreekt na de overgang: {error}"))?;
+    Ok(())
+}
+
+fn bidding_crt(id: &str, distance_km: Option<f64>, minimum_bid: f64) -> Listing {
+    Listing {
+        bidding: true,
+        ..crt_listing(id, "marktplaats", distance_km, minimum_bid)
+    }
+}
+
+fn settings_accepting_bids(mut settings: Settings) -> Settings {
+    for part in settings.parts.iter_mut() {
+        if part.name == "Beeldbuistelevisie" {
+            part.accept_bids = true;
+        }
+    }
+    settings
+}
+
+/// Op Marktplaats staat bijna elke beeldbuis op "Bieden" of "Bieden vanaf". Die moeten door
+/// de lezer komen; een prijssoort die we niet kennen blijft weg.
+fn check_marktplaats_bidding(_settings: &Settings) -> Result<(), String> {
+    let body = serde_json::json!({ "listings": [
+        { "itemId": "m1", "title": "Sony Trinitron", "priceInfo": { "priceType": "FAST_BID", "priceCents": 0 } },
+        { "itemId": "m2", "title": "Philips crt", "priceInfo": { "priceType": "MIN_BID", "priceCents": 2500 } },
+        { "itemId": "m3", "title": "Grundig crt", "priceInfo": { "priceType": "ON_REQUEST", "priceCents": 0 } },
+        { "itemId": "m4", "title": "Loewe crt", "priceInfo": { "priceType": "FIXED", "priceCents": 0 } },
+        { "itemId": "m5", "title": "Sharp crt", "priceInfo": { "priceType": "FIXED", "priceCents": 4000 } },
+    ]});
+    let listings = marktplaats::parse_search(&body);
+    let found = |id: &str| listings.iter().find(|listing| listing.listing_id == id);
+
+    match found("m1") {
+        Some(listing) if listing.bidding && listing.price_euros == 0.0 => {}
+        other => return Err(format!("FAST_BID kwam niet door als bod zonder prijs: {other:?}")),
+    }
+    match found("m2") {
+        Some(listing) if listing.bidding && listing.price_euros == 25.0 => {}
+        other => return Err(format!("MIN_BID kwam niet door als bod vanaf 25 euro: {other:?}")),
+    }
+    if found("m3").is_some() {
+        return Err("een onbekende prijssoort kwam toch door".into());
+    }
+    if found("m4").is_some() {
+        return Err("een vaste prijs van 0 kwam toch door".into());
+    }
+    match found("m5") {
+        Some(listing) if !listing.bidding && listing.price_euros == 40.0 => Ok(()),
+        other => Err(format!("een gewone vaste prijs kwam verkeerd door: {other:?}")),
+    }
+}
+
+fn check_sieve_lets_bids_through(settings: &Settings) -> Result<(), String> {
+    let sieve = Sieve::new(&settings.filters);
+    let mut listing = bidding_crt("80", Some(10.0), 0.0);
+    listing.delivery = Delivery::ShippingAvailable;
+    if let Err(rejection) = sieve.check(&listing) {
+        return Err(format!("een bod zonder prijs werd geweerd: {}", rejection.describe()));
+    }
+    listing.bidding = false;
+    match sieve.check(&listing) {
+        Err(Rejection::UnusablePrice) => Ok(()),
+        other => Err(format!("een vaste prijs van 0 kwam door de zeef: {other:?}")),
+    }
+}
+
+fn check_bidding_needs_accept_bids(_settings: &Settings) -> Result<(), String> {
+    let without_flag = product_settings()?;
+    let with_flag = settings_accepting_bids(product_settings()?);
+    let table = PriceTable::new(&with_flag);
+
+    let open_bid = table
+        .judge(&bidding_crt("81", Some(20.0), 0.0))
+        .ok_or("een bod binnen de afstand werd geen vondst")?;
+    if open_bid.level != crate::listing::Level::Deal {
+        return Err(format!("een bod werd {} in plaats van goede deal", open_bid.level.name()));
+    }
+    if !open_bid.reasons.iter().any(|reason| reason == "prijs: bieden") {
+        return Err(format!("de reden noemt het bieden niet: {:?}", open_bid.reasons));
+    }
+
+    let minimum_bid = table
+        .judge(&bidding_crt("82", Some(20.0), 80.0))
+        .ok_or("bieden vanaf 80 onder de drempel van 150 werd geen vondst")?;
+    if minimum_bid.level != crate::listing::Level::Deal
+        || !minimum_bid.reasons.iter().any(|reason| reason == "bieden vanaf €80")
+    {
+        return Err(format!("bieden vanaf 80 kwam verkeerd door: {:?}", minimum_bid.reasons));
+    }
+    if table.judge(&bidding_crt("83", Some(20.0), 200.0)).is_some() {
+        return Err("bieden vanaf 200, boven de drempel van 150, werd toch een vondst".into());
+    }
+    if table.judge(&bidding_crt("84", Some(60.0), 0.0)).is_some() {
+        return Err("een bod op 60 km, verder dan 45, werd toch een vondst".into());
+    }
+
+    if PriceTable::new(&without_flag).judge(&bidding_crt("85", Some(20.0), 0.0)).is_some() {
+        return Err("een bod werd een vondst zonder accept_bids op de regel".into());
+    }
+
+    for minimum in [0.0, 500.0] {
+        let card = Listing {
+            title: "RTX 3090 Founders Edition".to_string(),
+            ..bidding_crt("86", Some(20.0), minimum)
+        };
+        if table.judge(&card).is_some() {
+            return Err(format!("een videokaart op bieden (vanaf {minimum}) werd een vondst"));
+        }
+    }
+    Ok(())
+}
+
+/// Een hercontrole bouwt de advertentie opnieuw op uit de database. Vergeet die het bieden,
+/// dan wordt een beeldbuis op bieden een vaste prijs van 0.
+fn check_bidding_survives_storage(_settings: &Settings) -> Result<(), String> {
+    let settings = settings_accepting_bids(product_settings()?);
+    let table = PriceTable::new(&settings);
+    let (database, _directory) = scratch_database("bieden-bewaren")?;
+    let now = 1_790_000_000;
+    let listing = bidding_crt("87", Some(20.0), 0.0);
+    store_judged(&database, &table, &listing, now)?;
+
+    let read_back = database.listing(&listing.key()).ok_or("de advertentie is niet terug te lezen")?;
+    if !read_back.bidding {
+        return Err("na opslaan en teruglezen is het bod een vaste prijs".into());
+    }
+    let due = database.due_for_recheck(10, 0)?;
+    if !due.iter().any(|stored| stored.key() == listing.key() && stored.bidding) {
+        return Err("de hercontrolelijst vergat dat het een bod is".into());
+    }
+    Ok(())
+}
+
+/// Discord moet "Bieden" zeggen, niet "€0,00". En een bod van 0 is niet steeds "tien
+/// procent lager" dan het vorige bericht, anders meldt hij elke ronde opnieuw.
+fn check_bidding_push(_settings: &Settings) -> Result<(), String> {
+    let settings = settings_accepting_bids(settings_with_quiet_crt_deals(None)?);
+    let table = PriceTable::new(&settings);
+    let (database, _directory) = scratch_database("bieden-melden")?;
+    let now = 1_790_000_000;
+    database.sync_products(&settings, now)?;
+    store_judged(&database, &table, &bidding_crt("88", Some(20.0), 0.0), now)?;
+
+    let pushes = crate::hunt::decide_pushes(&database, &settings, now)?;
+    let candidate = pushes.first().ok_or("een bod-deal met notify_deals ging niet naar Discord")?;
+    let content = crate::discord::payload(candidate, &settings)["content"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    if !content.contains("Beeldbuistelevisie: Bieden\n") {
+        return Err(format!("het bericht noemt het bieden niet: {content}"));
+    }
+
+    database.mark_pushed(&candidate.key, candidate.price_euros, now)?;
+    store_judged(&database, &table, &bidding_crt("88", Some(20.0), 0.0), now + 600)?;
+    if !crate::hunt::decide_pushes(&database, &settings, now + 600)?.is_empty() {
+        return Err("hetzelfde bod ging een tweede keer naar Discord".into());
+    }
     Ok(())
 }

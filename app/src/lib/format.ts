@@ -20,6 +20,12 @@ export function money(amount: number): string {
 	return euros.format(amount);
 }
 
+/** De prijs zoals de advertentie hem noemt: bij een bod "Bieden" of "Bieden vanaf €80". */
+export function askingPrice(amount: number, bidding: boolean): string {
+	if (!bidding) return money(amount);
+	return amount > 0 ? `Bieden vanaf ${roundMoney(amount)}` : 'Bieden';
+}
+
 export function roundMoney(amount: number): string {
 	return wholeEuros.format(amount);
 }

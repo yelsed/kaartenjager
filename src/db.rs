@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 /// Opgehoogd bij elke schemawijziging. De Svelte-app controleert dit bij het starten en
 /// weigert bij een versie die hij niet kent, in plaats van half te werken op een schema dat
 /// hij verkeerd begrijpt.
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 9;
 
 const SCHEMA: &str = r#"
 CREATE TABLE listing (
@@ -36,7 +36,8 @@ CREATE TABLE listing (
   gone_since     INTEGER,
   gone_reason    TEXT,                       -- sold | removed
   posted_at      INTEGER,                    -- wanneer de verkoper hem plaatste, indien bekend
-  memory_gb      INTEGER                     -- werkgeheugen uit een veld van de bron (Marktplaats)
+  memory_gb      INTEGER,                    -- werkgeheugen uit een veld van de bron (Marktplaats)
+  bidding        INTEGER NOT NULL DEFAULT 0  -- 1 bij "Bieden" of "Bieden vanaf": de prijs is dan het minimumbod
 );
 
 -- Eén regel per waarneming waarin iets veranderde: de prijs, het aantal kijkers of het
@@ -212,6 +213,11 @@ const MIGRATION_7_TO_8: &str = r#"
 ALTER TABLE finding ADD COLUMN cpu_mark REAL;
 "#;
 
+/// Of een advertentie op bieden staat, zodat een hercontrole hem niet als vaste prijs beoordeelt.
+const MIGRATION_8_TO_9: &str = r#"
+ALTER TABLE listing ADD COLUMN bidding INTEGER NOT NULL DEFAULT 0;
+"#;
+
 /// Een verzoek dat langer dan dit opgepakt is zonder antwoord komt terug in de wachtrij.
 pub const STALE_AFTER_SECONDS: i64 = 3600;
 
@@ -247,6 +253,8 @@ pub struct PushCandidate {
     /// CPU Mark per euro, alleen bij computers met een bekende processor.
     pub score_per_euro: Option<f64>,
     pub is_computer: bool,
+    /// Een bod-advertentie: `price_euros` is het minimumbod, 0 als er geen genoemd is.
+    pub bidding: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -312,16 +320,17 @@ impl Database {
             // nergens meer op lijkt.
             let steps = match version {
                 1 => format!(
-                    "{MIGRATION_1_TO_2} {MIGRATION_2_TO_3} {MIGRATION_3_TO_4} {MIGRATION_4_TO_5} {MIGRATION_5_TO_6} {MIGRATION_6_TO_7} {MIGRATION_7_TO_8}"
+                    "{MIGRATION_1_TO_2} {MIGRATION_2_TO_3} {MIGRATION_3_TO_4} {MIGRATION_4_TO_5} {MIGRATION_5_TO_6} {MIGRATION_6_TO_7} {MIGRATION_7_TO_8} {MIGRATION_8_TO_9}"
                 ),
                 2 => format!(
-                    "{MIGRATION_2_TO_3} {MIGRATION_3_TO_4} {MIGRATION_4_TO_5} {MIGRATION_5_TO_6} {MIGRATION_6_TO_7} {MIGRATION_7_TO_8}"
+                    "{MIGRATION_2_TO_3} {MIGRATION_3_TO_4} {MIGRATION_4_TO_5} {MIGRATION_5_TO_6} {MIGRATION_6_TO_7} {MIGRATION_7_TO_8} {MIGRATION_8_TO_9}"
                 ),
-                3 => format!("{MIGRATION_3_TO_4} {MIGRATION_4_TO_5} {MIGRATION_5_TO_6} {MIGRATION_6_TO_7} {MIGRATION_7_TO_8}"),
-                4 => format!("{MIGRATION_4_TO_5} {MIGRATION_5_TO_6} {MIGRATION_6_TO_7} {MIGRATION_7_TO_8}"),
-                5 => format!("{MIGRATION_5_TO_6} {MIGRATION_6_TO_7} {MIGRATION_7_TO_8}"),
-                6 => format!("{MIGRATION_6_TO_7} {MIGRATION_7_TO_8}"),
-                _ => MIGRATION_7_TO_8.to_string(),
+                3 => format!("{MIGRATION_3_TO_4} {MIGRATION_4_TO_5} {MIGRATION_5_TO_6} {MIGRATION_6_TO_7} {MIGRATION_7_TO_8} {MIGRATION_8_TO_9}"),
+                4 => format!("{MIGRATION_4_TO_5} {MIGRATION_5_TO_6} {MIGRATION_6_TO_7} {MIGRATION_7_TO_8} {MIGRATION_8_TO_9}"),
+                5 => format!("{MIGRATION_5_TO_6} {MIGRATION_6_TO_7} {MIGRATION_7_TO_8} {MIGRATION_8_TO_9}"),
+                6 => format!("{MIGRATION_6_TO_7} {MIGRATION_7_TO_8} {MIGRATION_8_TO_9}"),
+                7 => format!("{MIGRATION_7_TO_8} {MIGRATION_8_TO_9}"),
+                _ => MIGRATION_8_TO_9.to_string(),
             };
             connection
                 .execute_batch(&format!(
@@ -609,8 +618,8 @@ impl Database {
                 "INSERT INTO listing (
                     key, source, listing_id, title, url, description, location, seller,
                     condition, delivery, photo_count, first_seen, last_seen, found_by_terms,
-                    posted_at, memory_gb
-                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?12,?13,?14,?15)
+                    posted_at, memory_gb, bidding
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?12,?13,?14,?15,?16)
                  ON CONFLICT(key) DO UPDATE SET
                     title       = excluded.title,
                     url         = excluded.url,
@@ -627,6 +636,7 @@ impl Database {
                     -- hem niet wissen.
                     posted_at   = COALESCE(listing.posted_at, excluded.posted_at),
                     memory_gb   = COALESCE(excluded.memory_gb, listing.memory_gb),
+                    bidding     = excluded.bidding,
                     -- Teruggezien betekent: hij bestaat nog. Een eerdere twijfel vervalt.
                     gone_checks = 0,
                     gone_since  = NULL,
@@ -648,6 +658,7 @@ impl Database {
                     terms_json,
                     listing.posted_at,
                     listing.memory_gb,
+                    listing.bidding,
                 ],
             )
             .map_err(|error| format!("{key} niet op te slaan: {error}"))?;
@@ -881,9 +892,10 @@ impl Database {
             .connection
             .prepare(
                 "SELECT key, matched_as, percent_under_market, title, url, source, delivery,
-                        price_cents, kind, product, level, warnings, score_per_euro
+                        price_cents, kind, product, level, warnings, score_per_euro, bidding
                  FROM (SELECT finding.key, finding.matched_as, finding.percent_under_market,
                               listing.title, listing.url, listing.source, listing.delivery,
+                              listing.bidding,
                               finding.kind, COALESCE(finding.product, '') AS product,
                               finding.level, finding.warnings, finding.score_per_euro,
                               finding.pushed_at,
@@ -899,7 +911,9 @@ impl Database {
                  WHERE pushed_at IS NULL
                     OR (pushed_level = 'deal' AND level IN ('top', 'ultra'))
                     OR (pushed_level = 'top' AND level = 'ultra')
-                    OR (price_cents <= pushed_at_price * 0.9
+                    -- Een bod zonder minimum staat op 0, en 0 is altijd 'tien procent lager'.
+                    OR (pushed_at_price > 0
+                        AND price_cents <= pushed_at_price * 0.9
                         AND NOT (pushed_level IN ('top', 'ultra') AND level = 'deal'))",
             )
             .map_err(|error| format!("Uitschieters niet op te vragen: {error}"))?;
@@ -921,6 +935,7 @@ impl Database {
                     warnings: json_list(row.get::<_, Option<String>>(11)?),
                     score_per_euro: row.get(12)?,
                     is_computer: row.get::<_, String>(8)? == "computer",
+                    bidding: row.get(13)?,
                 })
             })
             .map_err(|error| format!("Uitschieters niet te lezen: {error}"))?;
@@ -1044,7 +1059,8 @@ impl Database {
                         (SELECT price_cents FROM sighting p WHERE p.key = l.key
                          ORDER BY p.seen_at DESC LIMIT 1),
                         (SELECT asking_cents FROM sighting p WHERE p.key = l.key
-                         ORDER BY p.seen_at DESC LIMIT 1)
+                         ORDER BY p.seen_at DESC LIMIT 1),
+                        l.bidding
                  FROM listing l
                  JOIN finding f ON f.key = l.key
                  WHERE l.gone_since IS NULL
@@ -1072,6 +1088,7 @@ impl Database {
                     photo_count: row.get::<_, i64>(10)? as usize,
                     price_euros: from_cents(row.get::<_, Option<i64>>(11)?.unwrap_or(0)),
                     asking_price_euros: from_cents(row.get::<_, Option<i64>>(12)?.unwrap_or(0)),
+                    bidding: row.get(13)?,
                     ..Listing::default()
                 })
             })
@@ -1294,7 +1311,7 @@ impl Database {
                          ORDER BY p.seen_at DESC LIMIT 1),
                         (SELECT asking_cents FROM sighting p WHERE p.key = l.key
                          ORDER BY p.seen_at DESC LIMIT 1),
-                        l.memory_gb
+                        l.memory_gb, l.bidding
                  FROM listing l WHERE l.key = ?1",
                 params![key],
                 |row| {
@@ -1312,6 +1329,7 @@ impl Database {
                         price_euros: from_cents(row.get::<_, Option<i64>>(10)?.unwrap_or(0)),
                         asking_price_euros: from_cents(row.get::<_, Option<i64>>(11)?.unwrap_or(0)),
                         memory_gb: row.get(12)?,
+                        bidding: row.get(13)?,
                         ..Listing::default()
                     })
                 },
