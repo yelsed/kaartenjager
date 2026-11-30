@@ -3224,6 +3224,7 @@ fn check_apple_chip_names(_settings: &Settings) -> Result<(), String> {
         ("MacBook Pro 16 inch M1 Max 32GB", Some("Apple M1 Max")),
         ("MacBook Pro 2019 i5 8GB", None),
         ("MacBook Air M1 max 8GB korting", Some("Apple M1 Max")),
+        ("MacBook 12 inch 2016 Intel Core m5 8GB", None),
     ];
     for (title, expected) in cases {
         let found = crate::pricing::find_processor(title, &processors).map(|(name, _)| name);

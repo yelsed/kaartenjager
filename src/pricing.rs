@@ -850,7 +850,11 @@ pub fn find_processor(text: &str, processors: &BTreeMap<String, f64>) -> Option<
         .into_iter()
         .find(|(_, _, key)| {
             let identity = processor_identity(key);
-            words.windows(identity.len()).any(|window| window == identity)
+            // "Intel Core m5" is een zuinige Intel-chip, geen Apple M5.
+            let names_core = key.iter().any(|word| word == "core");
+            words.windows(identity.len()).enumerate().any(|(start, window)| {
+                window == identity && (names_core || start == 0 || words[start - 1] != "core")
+            })
         })
         .map(|(name, score, _)| (name.clone(), score))
 }
