@@ -1,5 +1,11 @@
 # Wat er veranderde
 
+## 2.2.7, 30 november 2026: een Intel Core m5 is geen Apple M5
+
+- Een MacBook 12" uit 2016 met een Intel Core m5 werd herkend als Apple M5 en kreeg daardoor
+  een CPU Mark van 26.772 en een ultra-melding. Een chipnaam direct na "Core" telt nu alleen
+  voor een processor die zelf "Core" in zijn naam heeft.
+
 ## 2.2.6, 30 november 2026: de volle hercontrole komt weer aan de beurt
 
 - Tussen de volle hercontroles door worden alleen de verse vondsten nagekeken. Die tussenronde
