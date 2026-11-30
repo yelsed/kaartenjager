@@ -17,7 +17,7 @@ impl<'filters> Sieve<'filters> {
             return Err(Rejection::Reserved);
         }
 
-        if listing.price_euros <= 0.0 {
+        if listing.price_euros <= 0.0 && !listing.bidding {
             return Err(Rejection::UnusablePrice);
         }
 

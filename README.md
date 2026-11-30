@@ -305,7 +305,10 @@ Elke vondst is een **topvondst** of een **goede deal**. Een kaart is top als hij
 onder de markt zit (`push_below_market_percent`), een onderdeel als hij onder `alert_below`
 zit en, als de regel op afstand zeeft, binnen `max_pickup_km`. Met `show_without_distance =
 true` op een onderdeelregel verschijnt een advertentie zonder afstand (Vinted) toch, als
-goede deal met het label "afstand onbekend".
+goede deal met het label "afstand onbekend". Met `accept_bids = true` mag een
+bod-advertentie op Marktplaats ("Bieden" of "Bieden vanaf") een vondst van die regel worden,
+altijd als goede deal. Bij "Bieden vanaf" moet het minimumbod onder `alert_below` liggen;
+zonder die vlag, en bij kaarten en computers, wordt een bod-advertentie nooit een vondst.
 
 **De rest van het bestand bewerk je onder Instellingen.** Daar staat de echte TOML in een
 tekstvak. Bewaren draait eerst `kaartenjager check` op de nieuwe versie en vervangt pas als

@@ -132,6 +132,11 @@ pub struct PartRule {
     /// niet weg maar verschijnt hij als goede deal, met de waarschuwing dat de afstand onbekend is.
     #[serde(default)]
     pub show_without_distance: bool,
+    /// Bod-advertenties ("Bieden", "Bieden vanaf") mogen een vondst worden, altijd als goede
+    /// deal en nooit als topvondst: wat je uiteindelijk betaalt staat nog niet vast. Zonder dit
+    /// wordt een bod-advertentie nooit een vondst.
+    #[serde(default)]
+    pub accept_bids: bool,
     /// The product this rule belongs to. Filled in by `resolve_products` when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub product: Option<String>,

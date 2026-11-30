@@ -36,6 +36,15 @@ impl<'settings> PriceTable<'settings> {
     pub fn judge(&self, listing: &Listing) -> Option<Finding> {
         let title = listing.title.to_lowercase();
 
+        // Een bod heeft geen vaste prijs om tegen een markt of een score per euro af te zetten.
+        // Alleen een onderdeelregel die er uitdrukkelijk om vraagt mag er een vondst van maken.
+        if listing.bidding {
+            return self
+                .match_part(&title)
+                .filter(|part| part.accept_bids)
+                .and_then(|part| self.judge_part(listing, part));
+        }
+
 
         // Water blocks, empty boxes, dead cards and scale models all carry a model number in
         // their title. None of them is the card.
@@ -336,18 +345,29 @@ impl<'settings> PriceTable<'settings> {
     }
 
     fn judge_part(&self, listing: &Listing, part: &PartRule) -> Option<Finding> {
-        if listing.price_euros >= part.alert_below {
+        // "Bieden" zonder minimumbod: geen prijs om aan de drempels te meten.
+        let open_bid = listing.bidding && listing.price_euros <= 0.0;
+        if !open_bid && listing.price_euros >= part.alert_below {
             return None;
         }
 
         let mut confidence = Confidence::Clear;
         let mut queue_note = None;
-        let mut level = Level::Top;
+        // Wat een bod uiteindelijk kost staat nog niet vast, dus nooit een topvondst.
+        let mut level = if listing.bidding { Level::Deal } else { Level::Top };
         let mut warnings = Vec::new();
-        let mut reasons = vec![format!(
-            "onder de drempel van {}",
-            money::euros(part.alert_below)
-        )];
+        let mut reasons = Vec::new();
+        if open_bid {
+            reasons.push("prijs: bieden".to_string());
+        } else {
+            if listing.bidding {
+                reasons.push(format!("bieden vanaf {}", money::euros(listing.price_euros)));
+            }
+            reasons.push(format!(
+                "onder de drempel van {}",
+                money::euros(part.alert_below)
+            ));
+        }
 
         // Sommige dingen haal je zelf op, wat de verkoper ook aanvinkt. Daarom telt de
         // afstand hier altijd, en niet — zoals in de gewone zeef — alleen wanneer de
@@ -390,7 +410,7 @@ impl<'settings> PriceTable<'settings> {
             reasons.push(part.note.clone());
         }
 
-        if listing.price_euros < part.suspicious_below {
+        if !open_bid && listing.price_euros < part.suspicious_below {
             warnings.push(format!(
                 "ver onder de bodem van {}",
                 money::euros(part.suspicious_below)

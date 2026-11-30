@@ -46,6 +46,10 @@ pub struct Listing {
     #[serde(default)]
     pub memory_gb: Option<u32>,
     pub reserved: bool,
+    /// Een bod-advertentie (Marktplaats "Bieden" of "Bieden vanaf"). Dan is `price_euros` het
+    /// minimumbod, en 0 als de verkoper er geen noemde.
+    #[serde(default)]
+    pub bidding: bool,
 }
 
 impl Listing {
@@ -88,6 +92,7 @@ impl Default for Listing {
             categories: Vec::new(),
             reserved: false,
             memory_gb: None,
+            bidding: false,
         }
     }
 }

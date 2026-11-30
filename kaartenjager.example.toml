@@ -475,6 +475,10 @@ note = "Wil zien: 80 PLUS Gold of beter, volledig modulair, ATX 3.1 met een loss
 # Vinted toch in de app, als goede deal met de waarschuwing dat de afstand onbekend is; nooit
 # als topvondst, want hij kan net zo goed in Groningen staan. Op Marktplaats verder dan 45 km
 # blijft hij weg. Advertenties zonder prijs ("gratis af te halen") vallen al eerder af.
+#
+# Op Marktplaats staat bijna elke beeldbuis op "Bieden" of "Bieden vanaf". Met accept_bids
+# komen die toch door, binnen dezelfde afstand: als goede deal, nooit als topvondst. Bij
+# "Bieden vanaf" moet het minimumbod onder alert_below liggen.
 [[part]]
 product = "beeldbuistelevisies"
 name = "Beeldbuistelevisie"
@@ -487,6 +491,7 @@ exclude_patterns = [
 ]
 max_pickup_km = 45
 show_without_distance = true
+accept_bids = true
 alert_below = 150
 # Onder de vijf euro is het een losse handleiding of een lokprijs, geen televisie.
 suspicious_below = 5
