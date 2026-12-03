@@ -1,7 +1,6 @@
 # De werkbank
 
-De app naast de wachter. Het Rust-programma zoekt en schrijft; hier kijk je, leg je weg, volg
-je, en vraag je Hermes om een oordeel.
+De app naast de wachter. Het Rust-programma zoekt en schrijft; hier kijk je, leg je weg, volg je en zet je advertenties klaar voor handmatige beoordeling.
 
 SvelteKit met server-routes. De database wordt gelezen met **`node:sqlite`**, dat sinds Node 22
 in Node zelf zit — dus geen `better-sqlite3`, geen native module, geen compiler op de server.
@@ -31,7 +30,7 @@ gebruikersservice neer; lees de kop van dat bestand voor wat je moet aanpassen.
 | Omgevingsvariabele | Waarvoor |
 |---|---|
 | `KAARTENJAGER_DB` | Pad naar de database. Zonder deze valt hij terug op `~/.local/share/kaartenjager/kaartenjager.db` |
-| `KAARTENJAGER_DISCORD_WEBHOOK` | Waar het wekbericht naar Hermes heen gaat. Zonder deze blijft de knop werken, maar wordt Hermes niet gewekt |
+| `KAARTENJAGER_DISCORD_WEBHOOK` | Optionele omgevingswaarde voor vondstmeldingen bij «nu zoeken». Zet de webhook bij voorkeur in `[notify].discord_webhook` in de gedeelde configuratie zodat geplande rondes dezelfde bestemming gebruiken. |
 | `PORT`, `HOST` | Waar hij luistert. Standaard 3000 op alle adressen |
 | `TZ` | De tijdzone waarin tijdstippen getoond worden. Zonder deze staat alles in de tijdzone van de server, meestal UTC — en dan lijkt een ronde van net twee uur oud |
 | `KAARTENJAGER_BIN` | Het programma dat de knop "nu zoeken" start. Standaard `~/.local/bin/kaartenjager` |

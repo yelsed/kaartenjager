@@ -1,0 +1,9 @@
+[Unit]
+Description=Kaartenjager, zoeken elke vijf minuten
+
+[Timer]
+OnCalendar=*-*-* 08..22:00/5:00 Europe/Amsterdam
+Persistent=false
+
+[Install]
+WantedBy=timers.target

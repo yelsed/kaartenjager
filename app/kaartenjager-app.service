@@ -4,9 +4,8 @@
 #   systemctl --user enable --now kaartenjager-app
 #   loginctl enable-linger $USER      # zodat hij blijft draaien zonder ingelogde sessie
 #
-# Aanpassen: WorkingDirectory naar waar je de repository hebt neergezet, en het adres van de
-# Discord-webhook. Zonder die webhook blijft alles werken, alleen wordt Hermes niet gewekt
-# als je op de knop drukt — het verzoek staat dan wel in de wachtrij.
+# Pas WorkingDirectory aan voor deze checkout. Configureer vondstmeldingen in
+# [notify] van het TOML-bestand dat de app en scanner delen.
 
 [Unit]
 Description=Kaartenjager, de werkbank bij de wachter
@@ -28,11 +27,10 @@ Environment=HOST=0.0.0.0
 Environment=PORT=5173
 Environment=KAARTENJAGER_DB=%h/.local/share/kaartenjager/kaartenjager.db
 # Welk configuratiebestand het instellingenscherm bewerkt. Expliciet, want de app en de
-# cronjob zoeken hem allebei zelf op en hebben niet dezelfde werkmap: zonder deze regel kan
+# scanservice zoeken hem allebei zelf op en hebben niet dezelfde werkmap: zonder deze regel kan
 # het scherm een ander bestand bewerken dan de wachter leest, en dan lijkt een wijziging te
 # lukken terwijl er niets verandert.
 Environment=KAARTENJAGER_CONFIG=%h/.config/kaartenjager/kaartenjager.toml
-# Environment=KAARTENJAGER_DISCORD_WEBHOOK=https://discord.com/api/webhooks/...
 
 # Het programma dat de knop "nu zoeken" start. Alleen nodig als het ergens anders staat.
 # Environment=KAARTENJAGER_BIN=%h/.local/bin/kaartenjager

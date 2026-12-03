@@ -17,10 +17,12 @@ ORIGIN="http://localhost:$PORT"
 WORK="$(mktemp -d)"
 DB="$WORK/kaartenjager.db"
 SERVER_PID=""
+WEBHOOK_PID=""
 FAILURES=0
 
 cleanup() {
   [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
+  [ -n "$WEBHOOK_PID" ] && kill "$WEBHOOK_PID" 2>/dev/null || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT INT TERM
@@ -78,15 +80,38 @@ SQL
 cat > "$WORK/nep-kaartenjager" <<STUB
 #!/bin/sh
 case "\$1" in
-  run) sleep 2 ;;
+  run) sleep 2; printf '%s\\n' 'Eén advertentie wacht op beoordeling.' ;;
   *) exec "$BIN" "\$@" ;;
 esac
 STUB
 chmod +x "$WORK/nep-kaartenjager"
 
+node --input-type=module - "$WORK" <<'WEBHOOK' &
+import { createServer } from 'node:http';
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const directory = process.argv[2];
+const receiver = createServer((request, response) => {
+  if (request.method === 'POST') appendFileSync(join(directory, 'webhook-calls'), 'POST\n');
+  request.resume();
+  response.writeHead(204).end();
+});
+receiver.listen(0, '127.0.0.1', () =>
+  writeFileSync(join(directory, 'webhook-port'), String(receiver.address().port))
+);
+WEBHOOK
+WEBHOOK_PID=$!
+for poging in $(seq 1 50); do
+  [ -s "$WORK/webhook-port" ] && break
+  sleep 0.1
+done
+[ -s "$WORK/webhook-port" ] || { say "De testwebhook kwam niet op."; exit 1; }
+WEBHOOK_URL="http://127.0.0.1:$(cat "$WORK/webhook-port")"
+
 say "==> Productiebouw starten op poort $PORT"
 KAARTENJAGER_DB="$DB" PORT="$PORT" KAARTENJAGER_BIN="$WORK/nep-kaartenjager" \
-  KAARTENJAGER_CONFIG="$WORK/kaartenjager.toml" \
+  KAARTENJAGER_CONFIG="$WORK/kaartenjager.toml" KAARTENJAGER_DISCORD_WEBHOOK="$WEBHOOK_URL" \
   node build > "$WORK/server.log" 2>&1 &
 SERVER_PID=$!
 
@@ -138,12 +163,31 @@ probeer "/archief" terug 200 --data-urlencode 'key=vinted:1'
 [ "$(sqlite3 "$DB" "SELECT state FROM decision WHERE key='vinted:1';")" = "inbox" ] \
   || fout "terug zette de staat niet op inbox"
 
-probeer "/" hermes 200 --data-urlencode 'key=vinted:1'
+probeer "/" beoordelingKlaarzetten 200 --data-urlencode 'key=vinted:onbekend'
+zegt "Deze advertentie is niet meer beschikbaar."
+probeer "/" beoordelingKlaarzetten 200 --data-urlencode 'key=vinted:1'
+zegt "De advertentie staat klaar voor handmatige beoordeling."
+probeer "/" beoordelingKlaarzetten 200 --data-urlencode 'key=vinted:1'
+zegt "Deze advertentie stond al klaar voor beoordeling."
+curl -sS "http://localhost:$PORT/" -o "$WORK/antwoord.html"
+zegt "Eén advertentie staat klaar voor beoordeling."
+review_id=$(sqlite3 "$DB" "SELECT id FROM review_request WHERE key='vinted:1' AND answered_at IS NULL;")
+if [ -n "$review_id" ]; then
+  KAARTENJAGER_DB="$DB" KAARTENJAGER_CONFIG="$WORK/kaartenjager.toml" "$BIN" reviews take > "$WORK/wachtrij.json"
+  printf 'Vraag om een foto van de staat.\n' \
+    | KAARTENJAGER_DB="$DB" KAARTENJAGER_CONFIG="$WORK/kaartenjager.toml" \
+      "$BIN" reviews answer "$review_id" --recommendation kijken > /dev/null
+  curl -sS "http://localhost:$PORT/" -o "$WORK/antwoord.html"
+  zegt "Beoordeling: kijken"
+  zegt "Vraag om een foto van de staat."
+  ! grep -Fq 'Eén advertentie staat klaar voor beoordeling.' "$WORK/antwoord.html" \
+    || fout "een beantwoorde advertentie blijft in de wachtrij staan"
+else
+  fout "de beoordelingsknop zette geen verzoek in de wachtrij"
+fi
 [ "$(sqlite3 "$DB" "SELECT COUNT(*) FROM review_request;")" = "1" ] \
-  || fout "de Hermes-knop zette geen verzoek in de wachtrij"
-probeer "/" hermes 200 --data-urlencode 'key=vinted:1'
-[ "$(sqlite3 "$DB" "SELECT COUNT(*) FROM review_request;")" = "1" ] \
-  || fout "tweemaal drukken leverde meer dan één verzoek op"
+  || fout "een onbekende advertentie of tweede klik maakte een onjuiste reviewrij"
+[ ! -s "$WORK/webhook-calls" ] || fout "het klaarzetten riep de Discord-webhook aan"
 
 probeer "/" allesGezien 200 --data 'x=1'
 [ -n "$(sqlite3 "$DB" "SELECT value FROM app_state WHERE name='last_visit';")" ] \
@@ -192,6 +236,14 @@ zegt "Ronde gestart"
 # aan Vinted en Marktplaats.
 probeer "/" nuZoeken 200 --data 'x=1'
 zegt "Er loopt al een ronde"
+
+for poging in $(seq 1 50); do
+  curl -sS "http://localhost:$PORT/" -o "$WORK/antwoord.html"
+  grep -Fq "De ronde is klaar." "$WORK/antwoord.html" && break
+  sleep 0.1
+done
+zegt "De ronde is klaar."
+[ ! -s "$WORK/webhook-calls" ] || fout "de app stuurde ronde-uitvoer zelf naar Discord"
 
 say "==> De instellingen"
 curl -sS "http://localhost:$PORT/instellingen" -o "$WORK/instellingen.html"

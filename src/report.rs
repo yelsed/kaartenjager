@@ -97,19 +97,17 @@ pub fn render_round(
         out.push_str(&render_push(candidate, settings, None));
     }
 
-    // Het vangnet onder het wekbericht naar Hermes. Blijft de wachtrij staan, dan is dat een
-    // stille storing, en die hoort zichtbaar te worden.
     if reviews_waiting > 0 {
         if !out.is_empty() {
             out.push('\n');
         }
         let what = if reviews_waiting == 1 {
-            "Eén beoordeling wacht al even".to_string()
+            "Eén advertentie wacht al even".to_string()
         } else {
-            format!("{reviews_waiting} beoordelingen wachten al even")
+            format!("{reviews_waiting} advertenties wachten al even")
         };
         out.push_str(&format!(
-            "{what} op Hermes. Vraag hem de wachtrij af te werken met: kaartenjager reviews take\n"
+            "{what} op een handmatige beoordeling. Bekijk de wachtrij met: kaartenjager reviews pending\n"
         ));
     }
 

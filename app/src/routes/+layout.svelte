@@ -4,6 +4,7 @@
 	import { clockTime, roundDuration } from '$lib/format';
 	import favicon from '$lib/assets/favicon.svg';
 	import ReferenceMachineBar from '$lib/ReferenceMachineBar.svelte';
+	import { reviewCopy } from '$lib/review-copy';
 
 	let { children, data } = $props();
 
@@ -40,7 +41,7 @@
 			{:else}
 				Er heeft nog nooit een ronde gedraaid.
 			{/if}
-			<span class="hint">Kijk op de server naar de cronjob <code>kaartenjager-scan</code>.</span>
+			<span class="hint">Controleer op de server de timer <code>kaartenjager-scan.timer</code>.</span>
 
 			{#if data.heartbeat.problems.length > 0}
 				<ul>
@@ -74,10 +75,6 @@
 	<header>
 		<div class="titelbalk">
 			<h1>Kaartenjager</h1>
-			<!--
-				De cronjob doet dit elk uur. Deze knop is voor als je niet wilt wachten: net een
-				zoekterm toegevoegd, of je wilt weten of er nu iets staat.
-			-->
 			<form method="POST" action="?/nuZoeken" use:enhance>
 				<button disabled={data.ronde.running}>
 					{data.ronde.running ? 'bezig met zoeken…' : 'nu zoeken'}
@@ -109,9 +106,7 @@
 
 		{#if data.openVerzoeken > 0}
 			<p class="wachtrij">
-				{data.openVerzoeken === 1
-					? 'Eén beoordeling wacht op Hermes.'
-					: `${data.openVerzoeken} beoordelingen wachten op Hermes.`}
+				{reviewCopy.pendingCount(data.openVerzoeken)}
 			</p>
 		{/if}
 	</header>

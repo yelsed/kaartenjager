@@ -4,7 +4,7 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions } from '@sveltejs/kit';
 import * as store from './db';
-import { wakeHermes } from './hermes';
+import { reviewCopy } from '$lib/review-copy';
 import { startRound } from './ronde';
 
 /// Op elk tabblad beschikbaar, zodat de knop in de kop vanaf elke pagina werkt.
@@ -47,25 +47,14 @@ export const findingActions: Actions = {
 		return { success: true, message: 'Terug in de inbox.' };
 	},
 
-	hermes: async ({ request }) => {
-		const form = await request.formData();
-		const key = requireKey(form);
-		if (!key) return fail(400, { success: false, message: 'Geen advertentie meegegeven.' });
+	beoordelingKlaarzetten: async ({ request }) => {
+		const key = requireKey(await request.formData());
+		if (!key) return fail(400, { success: false, message: reviewCopy.unknown });
 
-		const { alreadyOpen } = store.requestReview(key);
-		if (alreadyOpen) {
-			return { success: true, message: 'Er stond al een verzoek open voor deze advertentie. Eentje is genoeg.' };
-		}
+		const status = store.requestReview(key);
+		if (status === 'unknown') return fail(404, { success: false, message: reviewCopy.unknown });
 
-		// De wachtrij is de waarheid; het bericht is het belletje. Mislukt het bericht, dan is
-		// dat geen reden om de klik te laten falen — het verzoek staat er.
-		const woken = await wakeHermes(key);
-		return {
-			success: true,
-			message: woken.sent
-				? 'Hermes is gevraagd ernaar te kijken. Het antwoord komt hieronder te staan.'
-				: `Het verzoek staat in de wachtrij. ${woken.reason}`
-		};
+		return { success: true, message: status === 'queued' ? reviewCopy.queued : reviewCopy.alreadyQueued };
 	},
 
 	allesGezien: async () => {

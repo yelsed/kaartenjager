@@ -2,11 +2,9 @@
 
 Houdt Vinted en Marktplaats in de gaten op videokaarten, voedingen en riserkabels die te
 goedkoop staan. Alles wat het vindt gaat naar een SQLite-database die je in een app bekijkt;
-alleen echte uitschieters gaan óók naar Discord, via
-[Hermes Agent](https://hermes-agent.nousresearch.com).
+topvondsten en ingestelde stille deals gaan rechtstreeks naar Discord.
 
-Eén statisch binair bestand en één databasebestand. Geen runtime, geen dienst, geen
-container.
+De scanner is één statisch binair bestand. De webapp draait op Node. Ze delen dezelfde SQLite-database.
 
 ## Waarom
 
@@ -24,25 +22,20 @@ binnen dagen — als je met de hand kijkt staat de goede advertentie er al drie 
 
 ## Hoe het werkt
 
-Twee taken op de server, plus beoordelen op verzoek.
+Eén scanplanning op de server, met beoordelingen en prijsvoorstellen op verzoek.
 
-| Wanneer | Wat | Kosten |
-|---|---|---|
-| Elke 5 minuten, 08:00–22:00 | Het programma zoekt, rekent en schrijft alles naar de database | nul tokens |
-| Als je in de app op "Hermes laten kijken" drukt | Hermes beoordeelt die ene advertentie | één aanroep per keer |
-| Zondag 09:00 | Hermes herziet de marktprijzen; het programma keurt het voorstel | één aanroep |
-
-Het dragende principe: **het programma keurt, de agent stelt voor.** Een verzinsel van het
-model wordt een geweigerd voorstel met uitleg, nooit een wachter die stilletjes niets meer
-meldt.
+| Wanneer | Wat |
+|---|---|
+| Elke 5 minuten, 08:00 tot en met 22:55 | Het programma zoekt, rekent en schrijft de resultaten. |
+| Als je een advertentie klaarzet | Een persoon behandelt het verzoek via de wachtrij. |
+| Bij een prijsvoorstel | Het programma valideert het voorstel voordat de prijsregels veranderen. |
 
 Discord houdt alleen uitschieters over: meer dan `push_below_market_percent` onder de
 onderkant van het marktbereik, en dan één bericht per advertentie in plaats van één per
 ronde. Met `discord_webhook` onder `[notify]` post het programma zelf: een topvondst noemt je
 (`mention_user_id`), zodat je telefoon trilt, en goede deals van een product met
-`notify_deals = true` komen stil in het kanaal (`docs/decisions/0004`). Zonder webhook post
-Hermes wat de ronde afdrukt. De rest staat in de app. Zonder die regels krijg je vijftien meldingen per dag en zet
-je het na een week uit.
+`notify_deals = true` komen stil in het kanaal (`docs/decisions/0004`). Zonder webhook
+drukt het programma de topvondsten af. De rest staat in de app.
 
 **Hoe lang stond het er al?** Het programma legt per advertentie vast wanneer wij hem vonden,
 hoeveel mensen hem bewaarden, en wanneer hij weg was en waarom (verkocht of weggehaald). In de app
@@ -108,11 +101,14 @@ kaartenjager probe "rtx 3090"                   # één zoekopdracht, schrijft n
 kaartenjager run --dry-run
 ```
 
-En de twee cronjobs, vanuit Discord tegen Hermes:
+Kopieer `app/kaartenjager-scan.service` en `app/kaartenjager-scan.timer` naar
+`~/.config/systemd/user/`. Pas de paden aan als de scanner en app niet de standaardpaden
+gebruiken. Stop eerst alle bestaande scanjobs. Start daarna precies één timer:
 
-```
-kaartenjager-scan      "*/5 8-22 * * *"  no_agent, script ~/.local/bin/kaartenjager run
-kaartenjager-prijzen   "0 9 * * 0"       skill kaartenjager
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now kaartenjager-scan.timer
+systemctl --user list-timers kaartenjager-scan.timer
 ```
 
 **Waarom elke vijf minuten.** Een echt koopje op Vinted is soms binnen een half uur verkocht.
@@ -124,11 +120,9 @@ volgen van advertenties die je al kent blijft op zijn eigen tempo (`[scan]` in d
 configuratie), en beschrijvingen worden hergebruikt in plaats van elke ronde opnieuw
 opgehaald. `kaartenjager check` rekent voor wat een cadans kost.
 
-Taken die je vanuit Discord aanmaakt melden vanzelf terug in datzelfde kanaal.
-
-Er is bewust **geen** cronjob voor het beoordelen. Die zou 144 keer per dag een agent-aanroep
-kosten voor een wachtrij die vrijwel altijd leeg is. In plaats daarvan stuurt de app een kort
-bericht in het kanaal zodra je op de knop drukt, en dat is het sein voor Hermes.
+De app zet advertenties klaar in dezelfde database. Bekijk de rij met
+`kaartenjager reviews pending`, pak werk op met `kaartenjager reviews take` en schrijf het
+oordeel terug met `kaartenjager reviews answer`. Er draait geen agent voor de wachtrij.
 
 ### Alles in één keer
 
@@ -138,24 +132,9 @@ curl -fsSL https://raw.githubusercontent.com/yelsed/kaartenjager/main/deploy.sh 
 
 Dat doet het programma, de configuratie, de database en de app achter elkaar, en het is
 idempotent: elke stap kijkt eerst of hij nodig is, en niets wat van jou is wordt overschreven.
-Wil je dat de Hermes-knop meteen werkt, geef de webhook dan mee:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/yelsed/kaartenjager/main/deploy.sh \
-  | KAARTENJAGER_DISCORD_WEBHOOK=https://discord.com/api/webhooks/... sh
-```
-
-Twee dingen doet het script bewust niet: de cronjob `kaartenjager-oordeel` weghalen (dat gaat
-via Hermes) en je `kaartenjager.toml` aanpassen, op het toevoegen van `[notify]` en `[scan]` na.
-
-De webhook mag je ook later invullen; dan zet je alleen die en blijft de rest van de service
-zoals hij is:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/yelsed/kaartenjager/main/deploy.sh \
-  | KAARTENJAGER_DISCORD_WEBHOOK=https://discord.com/api/webhooks/... sh
-systemctl --user restart kaartenjager-app
-```
+Stel de webhook in via `[notify].discord_webhook` in de gedeelde `kaartenjager.toml`.
+Dan gebruiken geplande rondes en «nu zoeken» dezelfde webhook. Het script zet geen timer aan en
+past geen bestaande scanjob aan.
 
 De losse stappen, als je liever ziet wat er gebeurt:
 
@@ -180,15 +159,14 @@ Dan als gebruikersservice, zodat hij een herstart overleeft:
 
 ```sh
 cp app/kaartenjager-app.service ~/.config/systemd/user/
-nano ~/.config/systemd/user/kaartenjager-app.service   # pad en webhook invullen
+nano ~/.config/systemd/user/kaartenjager-app.service   # pas de paden aan waar nodig
 systemctl --user daemon-reload
 systemctl --user enable --now kaartenjager-app
 loginctl enable-linger $USER
 ```
 
-De webhook is die van je Discord-kanaal. Zonder die waarde werkt alles, alleen wordt Hermes
-niet gewekt als je op de knop drukt — het verzoek staat dan wel in de wachtrij, en de scan
-meldt het na een uur alsnog.
+Als de app achter private HTTPS draait, stel dan de definitieve herkomst in met `ORIGIN` en
+laat de app op loopback luisteren. Test ook een formulieractie via die HTTPS-ingang.
 
 **Niet aan het open internet hangen.** De app kent geen inlog: wie op het tailnet binnen is
 mag alles, en dat is precies waarom hij daar hoort te blijven.
