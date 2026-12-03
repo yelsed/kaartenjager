@@ -21,10 +21,8 @@ const FORM_TYPES = [
  * (`get_origin()` in files/handler.js) — terwijl de app over gewoon HTTP op het tailnet
  * draait. Daardoor week de herkomst altijd af en kreeg elke knop 403.
  *
- * Op host vergelijken houdt precies de aanval tegen waar het om gaat: een vreemde site die
- * jouw browser laat posten, bijvoorbeeld om betaalde Hermes-beoordelingen in de wachtrij te
- * zetten. En het blijft werken of je de app nu via het IP, via `openbinker` of via de
- * MagicDNS-naam opent, zonder dat er per machine iets ingevuld moet worden.
+ * Op host vergelijken weert formulierposts vanaf vreemde sites. Het blijft werken via
+ * het tailnet-IP, `openbinker` of MagicDNS zonder instelling per machine.
  *
  * Staat de app ooit achter een reverse proxy, zet dan de herkomst die de browser ziet in
  * KAARTENJAGER_TRUSTED_ORIGINS (komma-gescheiden).

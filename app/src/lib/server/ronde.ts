@@ -1,7 +1,6 @@
 // Zelf een ronde starten, vanuit de app.
 //
-// Normaal doet de cronjob dit elk uur. Deze knop is voor als je niet wilt wachten: net een
-// zoekterm toegevoegd, of je wilt gewoon weten of er nu iets staat.
+// Voor als je niet op de volgende geplande ronde wilt wachten.
 
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
@@ -66,7 +65,7 @@ export function startRound(): { started: boolean; message: string } {
 			maxBuffer: 4 * 1024 * 1024,
 			env: { ...process.env, KAARTENJAGER_ROUND_BY_HAND: '1' }
 		},
-		(error, stdout, stderr) => {
+		(error, _stdout, stderr) => {
 			startedAt = null;
 
 			if (error) {
@@ -77,31 +76,8 @@ export function startRound(): { started: boolean; message: string } {
 			}
 
 			lastResult = 'De ronde is klaar. Nieuwe vondsten staan hieronder.';
-
-			// Wat het programma afdrukt brengt bij de cronjob Hermes naar Discord; een ronde uit de
-			// app heeft geen cronjob, dus dat doet deze regel. Met een webhook post het programma
-			// zijn vondsten zelf en staat hier alleen de herinnering over wachtende beoordelingen.
-			const printed = stdout.trim();
-			if (printed) void forwardToDiscord(printed);
 		}
 	);
 
 	return { started: true, message: 'Ronde gestart. Dit duurt ongeveer een minuut.' };
-}
-
-async function forwardToDiscord(message: string): Promise<void> {
-	const webhook = env.KAARTENJAGER_DISCORD_WEBHOOK;
-	if (!webhook) return;
-
-	try {
-		await fetch(webhook, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			// Discord kapt boven de tweeduizend tekens af met een fout in plaats van te knippen.
-			body: JSON.stringify({ content: message.slice(0, 1900) }),
-			signal: AbortSignal.timeout(5000)
-		});
-	} catch (error) {
-		console.error('uitschieter niet naar Discord gestuurd', error);
-	}
 }

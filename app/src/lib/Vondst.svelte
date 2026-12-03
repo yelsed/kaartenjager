@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '@sveltejs/kit';
 	import type { Finding } from '$lib/server/db';
 	import {
 		money,
@@ -14,11 +15,35 @@
 		deliveryName
 	} from '$lib/format';
 	import ProductLabel from '$lib/ProductLabel.svelte';
+	import { reviewCopy } from '$lib/review-copy';
 
 	let { vondst, toon = 'inbox' }: { vondst: Finding; toon?: 'inbox' | 'volglijst' | 'archief' } =
 		$props();
 
 	let uitgeklapt = $state(false);
+	let beoordelingBezig = $state(false);
+	let beoordelingsFout = $state('');
+
+	type Beoordelingsresultaat = { message: string };
+	const verstuurBeoordeling: SubmitFunction<Beoordelingsresultaat, Beoordelingsresultaat> = ({ cancel }) => {
+		if (beoordelingBezig) return cancel();
+		beoordelingBezig = true;
+		beoordelingsFout = '';
+
+		return async ({ result, update }) => {
+			try {
+				if (result.type === 'failure') {
+					beoordelingsFout = result.data?.message ?? reviewCopy.retry;
+				} else if (result.type === 'error') {
+					beoordelingsFout = reviewCopy.retry;
+				} else {
+					await update();
+				}
+			} finally {
+				beoordelingBezig = false;
+			}
+		};
+	};
 
 	// Drie regels in de lijst: wat, hoeveel, waarom. Al het andere zit achter het uitklappen —
 	// dat is het verschil met Discord, waar alles altijd openstond.
@@ -118,16 +143,16 @@
 
 	{#if vondst.review?.answeredAt && vondst.review.verdict}
 		<div class="oordeel" data-aanbeveling={vondst.review.recommendation}>
-			<strong>Hermes: {vondst.review.recommendation}</strong>
+			<strong>{reviewCopy.verdict} {vondst.review.recommendation}</strong>
 			<p>{vondst.review.verdict}</p>
 		</div>
 	{:else if vondst.review?.failedReason}
 		<div class="oordeel mislukt">
-			<strong>Beoordeling mislukt</strong>
+			<strong>{reviewCopy.failed}</strong>
 			<p>{vondst.review.failedReason}</p>
 		</div>
 	{:else if vondst.review && !vondst.review.answeredAt}
-		<p class="wacht">Wacht sinds {ago(vondst.review.requestedAt)} op Hermes.</p>
+		<p class="wacht">{reviewCopy.pendingSince(ago(vondst.review.requestedAt))}</p>
 	{/if}
 
 	{#if uitgeklapt}
@@ -201,6 +226,12 @@
 		</div>
 	{/if}
 
+	{#if beoordelingsFout}
+		<p class="oordeel mislukt" role="alert">
+			<strong>{reviewCopy.notSaved}</strong> {beoordelingsFout}
+		</p>
+	{/if}
+
 	<div class="knoppen">
 		{#if toon !== 'archief'}
 			<form method="POST" action="?/archiveren" use:enhance>
@@ -221,9 +252,11 @@
 			</form>
 		{/if}
 		{#if !vondst.review || vondst.review.answeredAt}
-			<form method="POST" action="?/hermes" use:enhance>
+			<form method="POST" action="?/beoordelingKlaarzetten" use:enhance={verstuurBeoordeling}>
 				<input type="hidden" name="key" value={vondst.key} />
-				<button class:uitgelicht={vondst.needsReview}>Hermes laten kijken</button>
+				<button class:uitgelicht={vondst.needsReview} disabled={beoordelingBezig}>
+					{beoordelingBezig ? reviewCopy.busy : reviewCopy.start}
+				</button>
 			</form>
 		{/if}
 		<button type="button" aria-expanded={uitgeklapt} onclick={() => (uitgeklapt = !uitgeklapt)}>

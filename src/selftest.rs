@@ -1619,10 +1619,11 @@ fn check_push_message(settings: &Settings) -> Result<(), String> {
         return Err(format!("regel 5 hoort de link te zijn: {}", lines[4]));
     }
 
-    // En het vangnet onder het wekbericht, als de wachtrij blijft staan.
     let with_queue = crate::report::render_round(&pushes, 2, settings);
-    if !with_queue.contains("2 beoordelingen wachten") {
-        return Err("een wachtrij die blijft staan hoort zichtbaar te worden".into());
+    if !with_queue.contains("2 advertenties wachten al even op een handmatige beoordeling.")
+        || !with_queue.contains("kaartenjager reviews pending")
+    {
+        return Err("een oudere wachtrij hoort te wijzen op handmatige afhandeling".into());
     }
 
     let _ = std::fs::remove_dir_all(&directory);

@@ -1,0 +1,9 @@
+[Unit]
+Description=Kaartenjager, een zoekronde
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env %h/.local/bin/kaartenjager run
+Environment=KAARTENJAGER_DB=%h/.local/share/kaartenjager/kaartenjager.db
+Environment=KAARTENJAGER_CONFIG=%h/.config/kaartenjager/kaartenjager.toml
+Environment=TZ=Europe/Amsterdam

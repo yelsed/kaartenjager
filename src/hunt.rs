@@ -21,11 +21,8 @@ pub const RECHECKS_PER_ROUND: usize = 30;
 /// koopje verdwijnt.
 pub const FRESH_RECHECKS_PER_ROUND: usize = 5;
 
-/// Een verzoek dat langer dan dit onbeantwoord staat hoort in Discord te komen: het wekbericht
-/// kan verloren zijn, en een wachtrij waar niemand doorheen gaat is verder onzichtbaar.
-///
-/// Een uur paste bij rondes van een uur. Nu er elke vijf minuten gedraaid wordt, is een
-/// kwartier ruim genoeg om Hermes de kans te geven en snel genoeg om er iets aan te hebben.
+/// Verse verzoeken hoeven niet meteen als achterstand gemeld te worden.
+/// Na een kwartier kan de scanner tonen wat nog op handmatige beoordeling wacht.
 const REVIEW_NAG_AFTER_SECONDS: i64 = 900;
 
 /// En daarna hoogstens eens per uur opnieuw, hoe vaak er ook gedraaid wordt.
@@ -702,8 +699,7 @@ pub(crate) fn decide_pushes(
 ///
 /// Met een webhook gaat alles daarheen en drukt de ronde niets af. Een vondst die niet aankwam
 /// houdt geen stempel, zodat de volgende ronde het opnieuw probeert. Zonder webhook drukt de
-/// ronde de topvondsten af voor Hermes; een goede deal kan die route niet stil sturen, dus die
-/// blijft in de app.
+/// ronde de topvondsten af. Een goede deal kan die route niet stil sturen en blijft in de app.
 pub(crate) fn deliver(
     database: &Database,
     settings: &Settings,

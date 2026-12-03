@@ -1,8 +1,7 @@
 # Wat de app moet doen
 
-De app staat in [`../app/`](../app/). Hij deelt één databasebestand met het programma en met
-Hermes, en dat maakt een paar afspraken bindend. Ze staan hier apart van de code omdat het
-programma ze afdwingt of erop rekent — wie de app herschrijft of vervangt, houdt zich hieraan.
+De app staat in [`../app/`](../app/) en deelt één databasebestand met de scanner en CLI.
+Wie de app herschrijft of vervangt, houdt zich aan dezelfde afspraken.
 
 ## De verbinding
 
@@ -90,33 +89,16 @@ Eerst de oude stand naar `previous_visit`, zodat één klik terug te draaien is.
 geldt een automatische grens: vondsten ouder dan achtenveertig uur tellen niet meer als
 nieuw, ook zonder klik. Anders loopt het vol als je een week niet kijkt.
 
-## De Hermes-knop
+## Een advertentie klaarzetten voor beoordeling
 
-Twee dingen, in deze volgorde:
+Zet alleen een bestaande advertentie in `review_request`. De gedeeltelijk unieke index
+`review_one_open` voorkomt dat dubbel klikken twee open verzoeken maakt. Bevestig een bestaand
+verzoek zonder nieuwe rij toe te voegen. Toon een weigering bij een onbekende advertentie.
 
-1. Het verzoek in de wachtrij zetten. Ofwel rechtstreeks:
-
-   ```sql
-   INSERT INTO review_request (key, requested_at) VALUES (?, ?) ON CONFLICT DO NOTHING;
-   ```
-
-   ofwel via het programma: `kaartenjager reviews request <sleutel>`. De unieke index
-   `review_one_open` zorgt dat tweemaal drukken één verzoek oplevert; **vang die
-   constraint-fout op** in plaats van hem als storing te tonen.
-
-2. Het wekbericht sturen, via de Discord-webhook van het kanaal:
-
-   ```
-   review gevraagd: vinted:9758884187
-   ```
-
-Zonder stap 2 gebeurt er niets tot iemand het handmatig vraagt: er is geen poll-cron, want
-die zou 144 agent-aanroepen per dag kosten voor een wachtrij die vrijwel altijd leeg is. Gaat
-het bericht verloren, dan blijft het verzoek gewoon staan en print de uurlijkse scan na een
-uur een regel in Discord.
-
-Toon bij een openstaand verzoek hoe lang het al wacht, en bij `failed_reason` de reden met
-een knop om het opnieuw te proberen.
+Toon hoe lang het verzoek klaarstaat en laat afgehandelde oordelen lezen. Toon bij
+`failed_reason` de reden en bied opnieuw klaarzetten aan als de oude poging is gesloten.
+Een persoon gebruikt `reviews pending`, `reviews take` en `reviews answer`. De app verstuurt
+geen Discord-wekbericht. De scanner blijft vondstmeldingen rechtstreeks versturen.
 
 ## De zoektermen, en de grens
 

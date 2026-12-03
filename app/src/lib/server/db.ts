@@ -627,23 +627,18 @@ export function setState(key: string, state: State): void {
 
 // ------------------------------------------------------------------ wachtrij
 
-/**
- * De knop. De unieke index `review_one_open` houdt tweemaal drukken tegen, dus die fout is
- * hier een bevestiging en geen storing.
- */
-export function requestReview(key: string): { id: number; alreadyOpen: boolean } {
-	const existing = db()
-		.prepare(`SELECT id FROM review_request WHERE key = ? AND answered_at IS NULL`)
-		.get(key) as { id: number } | undefined;
-	if (existing) return { id: Number(existing.id), alreadyOpen: true };
+export function requestReview(key: string): 'queued' | 'already-open' | 'unknown' {
+	const connection = db();
+	const inserted = connection
+		.prepare(
+			`INSERT INTO review_request (key, requested_at)
+			 SELECT key, ? FROM listing WHERE key = ?
+			 ON CONFLICT(key) WHERE answered_at IS NULL DO NOTHING`
+		)
+		.run(nowSeconds(), key);
+	if (inserted.changes > 0) return 'queued';
 
-	db()
-		.prepare(`INSERT INTO review_request (key, requested_at) VALUES (?, ?)`)
-		.run(key, nowSeconds());
-	const created = db()
-		.prepare(`SELECT id FROM review_request WHERE key = ? AND answered_at IS NULL`)
-		.get(key) as { id: number };
-	return { id: Number(created.id), alreadyOpen: false };
+	return connection.prepare(`SELECT 1 FROM listing WHERE key = ?`).get(key) ? 'already-open' : 'unknown';
 }
 
 export function openReviewCount(): number {

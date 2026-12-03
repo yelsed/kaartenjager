@@ -7,11 +7,7 @@
 #
 #   sh deploy.sh
 #
-# Vooraf in te vullen als je wilt dat de Hermes-knop meteen werkt:
-#   KAARTENJAGER_DISCORD_WEBHOOK=https://discord.com/api/webhooks/... sh deploy.sh
-#
-# Zonder die webhook werkt alles, alleen wordt Hermes niet gewekt als je op de knop drukt.
-# Het verzoek komt dan wel in de wachtrij en de scan meldt het na een kwartier alsnog.
+# Vondstmeldingen komen uit [notify] in de gedeelde kaartenjager.toml.
 
 set -eu
 
@@ -157,33 +153,15 @@ mkdir -p "$UNIT_DIR"
 if [ -f "$UNIT" ]; then
   say "    $UNIT bestaat al en blijft zoals hij is"
 
-  # Behalve twee dingen. Het configuratiepad hoort er altijd in te staan: zonder dat kan
-  # het instellingenscherm een ander bestand bewerken dan de wachter leest.
+  # Zonder dit pad kan het instellingenscherm een ander bestand bewerken dan de scanner leest.
   grep -q '^Environment=KAARTENJAGER_CONFIG=' "$UNIT" \
     || sed -i "/^Environment=KAARTENJAGER_DB=/a Environment=KAARTENJAGER_CONFIG=$CONFIG_DIR/kaartenjager.toml" "$UNIT"
-
-  # En de webhook: die wil je juist later kunnen invullen, zonder de rest kwijt te raken.
-  # Meegegeven betekent hier dus: zet hem, wat er ook stond.
-  if [ -n "${KAARTENJAGER_DISCORD_WEBHOOK:-}" ]; then
-    sed -i -e 's|^#* *Environment=KAARTENJAGER_DISCORD_WEBHOOK=.*|Environment=KAARTENJAGER_DISCORD_WEBHOOK='"$KAARTENJAGER_DISCORD_WEBHOOK"'|' "$UNIT"
-    grep -q '^Environment=KAARTENJAGER_DISCORD_WEBHOOK=' "$UNIT" \
-      || sed -i "/^Environment=KAARTENJAGER_DB=/a Environment=KAARTENJAGER_DISCORD_WEBHOOK=$KAARTENJAGER_DISCORD_WEBHOOK" "$UNIT"
-    say "    webhook bijgewerkt"
-  fi
 else
   sed -e "s|%h/kaartenjager/app|$CHECKOUT/app|" \
       -e "s|^Environment=PORT=.*|Environment=PORT=$APP_PORT|" \
       -e "s|^Environment=KAARTENJAGER_CONFIG=.*|Environment=KAARTENJAGER_CONFIG=$CONFIG_DIR/kaartenjager.toml|" \
       -e "s|^Environment=TZ=.*|Environment=TZ=${KAARTENJAGER_TZ:-Europe/Amsterdam}|" \
       "$CHECKOUT/app/kaartenjager-app.service" > "$UNIT"
-
-  if [ -n "${KAARTENJAGER_DISCORD_WEBHOOK:-}" ]; then
-    sed -i "s|^# Environment=KAARTENJAGER_DISCORD_WEBHOOK=.*|Environment=KAARTENJAGER_DISCORD_WEBHOOK=$KAARTENJAGER_DISCORD_WEBHOOK|" "$UNIT"
-    say "    webhook ingevuld"
-  else
-    say "    GEEN webhook ingevuld — de Hermes-knop zet het verzoek wel in de wachtrij,"
-    say "    maar wekt Hermes niet. Zie onderaan."
-  fi
   say "    geschreven naar $UNIT"
 fi
 
@@ -213,20 +191,10 @@ cat <<KLAAR
 De app luistert op poort $APP_PORT, bereikbaar via het tailnet-adres van deze machine.
 Niet aan het open internet hangen: de app kent geen inlog, wie binnen is mag alles.
 
-Twee dingen die dit script niet kan doen:
+Vondstmeldingen: zet discord_webhook onder [notify] in $CONFIG_DIR/kaartenjager.toml.
+De app zet advertenties klaar voor handmatige beoordeling. Er gaat geen botbericht uit.
 
-  1. De cronjobs bijstellen:
-     - 'kaartenjager-oordeel' van 11:00 en 19:00 weghalen. Die werkte de stapel automatisch
-       af, en dat is nu een knop in de app.
-     - 'kaartenjager-scan' op "*/5 8-22 * * *" zetten in plaats van elk uur. Een echt koopje
-       is soms binnen een half uur weg.
-     - 'kaartenjager-prijzen' blijft ongewijzigd.
-
-  2. De Discord-webhook invullen, als je hem hierboven niet hebt meegegeven. Zet in
-     $UNIT de regel:
-
-       Environment=KAARTENJAGER_DISCORD_WEBHOOK=https://discord.com/api/webhooks/...
-
-     en daarna: systemctl --user restart kaartenjager-app
+De scanner wordt hier niet ingepland. Zet eerst elke oude scanjob uit en volg de
+instructies voor kaartenjager-scan.timer in de README.
 
 KLAAR
